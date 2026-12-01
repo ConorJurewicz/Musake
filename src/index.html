@@ -1,0 +1,87 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Musake</title>
+<style>
+  body { font-family: sans-serif; max-width: 640px; margin: 2em auto; padding: 0 1em; }
+  select, input, button { font-size: 1em; padding: .3em; }
+  li { margin: .3em 0; }
+  #form { width: fit-content; }
+  #form .row { display: flex; gap: 1em; align-items: flex-end; }
+  #form .row label { display: flex; flex-direction: column; gap: .2em; }
+  #form .actions { text-align: center; margin-top: 1em; }
+</style>
+</head>
+<body>
+<h1>Dashboard</h1>
+
+<form id="form">
+  <div class="row">
+    <label>Song<select id="song" required></select></label>
+    <label>Speaker<select id="device"></select></label>
+    <label>Time (24h)<input id="time" required pattern="([01][0-9]|2[0-3]):[0-5][0-9]" placeholder="07:30" size="5"></label>
+  </div>
+  <div class="actions"><button>Add alarm</button></div>
+</form>
+<p id="msg"></p>
+
+<h2>Alarms (daily)</h2>
+<ul id="alarms"></ul>
+
+<script>
+async function loadSongs() {
+  const songs = await (await fetch('/api/songs')).json();
+  const sel = document.getElementById('song');
+  sel.innerHTML = songs.length ? '' : '<option value="">(no MP3 files in MP3/)</option>';
+  for (const s of songs) sel.add(new Option(s, s));
+}
+
+async function loadDevices() {
+  const devices = await (await fetch('/api/devices')).json();
+  const sel = document.getElementById('device');
+  sel.innerHTML = '';
+  sel.add(new Option('(default speaker)', ''));
+  for (const d of devices) sel.add(new Option(d, d));
+}
+
+async function loadAlarms() {
+  const alarms = await (await fetch('/api/alarms')).json();
+  const ul = document.getElementById('alarms');
+  ul.innerHTML = '';
+  alarms.sort((a, b) => a.time.localeCompare(b.time));
+  for (const a of alarms) {
+    const li = document.createElement('li');
+    li.textContent = a.time + ' — ' + a.song + ' on ' + (a.device || 'default speaker') + ' ';
+    const btn = document.createElement('button');
+    btn.textContent = 'Delete';
+    btn.onclick = async () => { await fetch('/api/alarms/' + a.id, { method: 'DELETE' }); loadAlarms(); };
+    li.append(btn);
+    ul.append(li);
+  }
+  if (!alarms.length) ul.innerHTML = '<li>None</li>';
+}
+
+document.getElementById('form').onsubmit = async (e) => {
+  e.preventDefault();
+  const res = await fetch('/api/alarms', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      song: document.getElementById('song').value,
+      device: document.getElementById('device').value,
+      time: document.getElementById('time').value
+    })
+  });
+  const data = await res.json();
+  document.getElementById('msg').textContent = res.ok ? 'Added.' : 'Error: ' + data.error;
+  loadAlarms();
+};
+
+loadSongs();
+loadDevices();
+loadAlarms();
+</script>
+</body>
+</html>
